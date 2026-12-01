@@ -38,6 +38,16 @@
 
 어댑터 스케일 0.5는 11번과 같은 어댑터를 사용한 병합 비교입니다. MMMU에서 568/900 (63.11%)를 기록했습니다. [전체 결과](rlvr/rlvr_lr5e6_scale0.5_mmmu_full900/summary.json) · [과목별 점수](rlvr/rlvr_lr5e6_scale0.5_mmmu_full900/scores.csv)
 
+## MMMU Test와 MMMU-Pro
+
+원본 Qwen과 최종 RLVR 모델(병합 스케일 1.0)을 각 평가의 동일한 문항으로 비교했습니다. 정확도는 전체 정답 수를 전체 문항 수로 나눈 값입니다. [평가 설정과 재현 방법](../README.md#mmmu-test-평가)
+
+| 평가 | 원본 Qwen | 최종 RLVR | 변화 |
+| --- | ---: | ---: | ---: |
+| MMMU Test | [6,504/10,500 · 61.94%](test/baseline/summary.json) · [과목별](test/baseline/scores.csv) | [6,425/10,500 · 61.19%](test/final_rlvr_scale1.0/summary.json) · [과목별](test/final_rlvr_scale1.0/scores.csv) | −0.75%p |
+| MMMU-Pro Standard (4 options) | [1,064/1,730 · 61.50%](mmmu_pro/standard-4/baseline/summary.json) · [과목별](mmmu_pro/standard-4/baseline/scores.csv) | [1,068/1,730 · 61.73%](mmmu_pro/standard-4/final_rlvr_scale1.0/summary.json) · [과목별](mmmu_pro/standard-4/final_rlvr_scale1.0/scores.csv) | +0.23%p |
+| MMMU-Pro Standard (10 options) | [910/1,730 · 52.60%](mmmu_pro/standard/baseline/summary.json) · [과목별](mmmu_pro/standard/baseline/scores.csv) | [906/1,730 · 52.37%](mmmu_pro/standard/final_rlvr_scale1.0/summary.json) · [과목별](mmmu_pro/standard/final_rlvr_scale1.0/scores.csv) | −0.23%p |
+
 ## 추가 실험
 
 `ablations/`은 생성 길이, 프롬프트와 파서 영향을 확인한 진단용 결과입니다.
