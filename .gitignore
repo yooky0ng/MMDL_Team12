@@ -6,6 +6,7 @@ __pycache__/
 *.log
 # 원본 생성 응답은 로컬 분석용으로만 보관
 results/**/predictions.jsonl
+/results/reproduced/
 # Local model weights and training checkpoints
 /outputs/
 # Excluded GQA coordinate-removal experiment

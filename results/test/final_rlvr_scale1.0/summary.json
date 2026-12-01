@@ -1,0 +1,218 @@
+{
+  "metadata": {
+    "model_path": "/dev/shm/hyk_base_rlvr_lr5e6_merged",
+    "model_revision": "ebb281ec70b05090aa6165b016eac8ec08e71b17",
+    "dataset": "MMMU/MMMU",
+    "dataset_revision": "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68",
+    "split": "test",
+    "dtype": "bfloat16",
+    "backend": "vLLM",
+    "backend_version": "0.14.0",
+    "tensor_parallel_size": 1,
+    "gpu_memory_utilization": 0.5,
+    "chunk_size": 128,
+    "seed": 42,
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "repetition_penalty": 1.0,
+    "presence_penalty": 1.5,
+    "prompt_style": "official",
+    "parser_version": 2,
+    "max_new_tokens": 16384,
+    "max_model_len": 32768,
+    "min_pixels": 1003520,
+    "max_pixels": 4014080,
+    "elapsed_seconds_this_invocation": 48431.513706207275,
+    "peak_gpu_memory_mib_this_invocation": 96728
+  },
+  "completed": 10500,
+  "expected": 10500,
+  "correct": 6425,
+  "overall_micro_accuracy": 0.611904761904762,
+  "overall_macro_accuracy": 0.6272064209553413,
+  "parse_failures": 600,
+  "truncated_responses": 1244,
+  "subjects": [
+    {
+      "subject": "Accounting",
+      "data_num": 380,
+      "correct": 301,
+      "accuracy": 0.7921052631578948
+    },
+    {
+      "subject": "Agriculture",
+      "data_num": 287,
+      "correct": 145,
+      "accuracy": 0.5052264808362369
+    },
+    {
+      "subject": "Architecture_and_Engineering",
+      "data_num": 551,
+      "correct": 258,
+      "accuracy": 0.46823956442831216
+    },
+    {
+      "subject": "Art",
+      "data_num": 231,
+      "correct": 166,
+      "accuracy": 0.7186147186147186
+    },
+    {
+      "subject": "Art_Theory",
+      "data_num": 429,
+      "correct": 301,
+      "accuracy": 0.7016317016317016
+    },
+    {
+      "subject": "Basic_Medical_Science",
+      "data_num": 326,
+      "correct": 218,
+      "accuracy": 0.6687116564417178
+    },
+    {
+      "subject": "Biology",
+      "data_num": 345,
+      "correct": 201,
+      "accuracy": 0.5826086956521739
+    },
+    {
+      "subject": "Chemistry",
+      "data_num": 603,
+      "correct": 303,
+      "accuracy": 0.5024875621890548
+    },
+    {
+      "subject": "Clinical_Medicine",
+      "data_num": 325,
+      "correct": 176,
+      "accuracy": 0.5415384615384615
+    },
+    {
+      "subject": "Computer_Science",
+      "data_num": 371,
+      "correct": 223,
+      "accuracy": 0.601078167115903
+    },
+    {
+      "subject": "Design",
+      "data_num": 169,
+      "correct": 125,
+      "accuracy": 0.7396449704142012
+    },
+    {
+      "subject": "Diagnostics_and_Laboratory_Medicine",
+      "data_num": 162,
+      "correct": 78,
+      "accuracy": 0.48148148148148145
+    },
+    {
+      "subject": "Economics",
+      "data_num": 267,
+      "correct": 208,
+      "accuracy": 0.7790262172284644
+    },
+    {
+      "subject": "Electronics",
+      "data_num": 256,
+      "correct": 99,
+      "accuracy": 0.38671875
+    },
+    {
+      "subject": "Energy_and_Power",
+      "data_num": 432,
+      "correct": 232,
+      "accuracy": 0.5370370370370371
+    },
+    {
+      "subject": "Finance",
+      "data_num": 355,
+      "correct": 242,
+      "accuracy": 0.6816901408450704
+    },
+    {
+      "subject": "Geography",
+      "data_num": 565,
+      "correct": 277,
+      "accuracy": 0.4902654867256637
+    },
+    {
+      "subject": "History",
+      "data_num": 278,
+      "correct": 214,
+      "accuracy": 0.7697841726618705
+    },
+    {
+      "subject": "Literature",
+      "data_num": 112,
+      "correct": 93,
+      "accuracy": 0.8303571428571429
+    },
+    {
+      "subject": "Manage",
+      "data_num": 245,
+      "correct": 145,
+      "accuracy": 0.5918367346938775
+    },
+    {
+      "subject": "Marketing",
+      "data_num": 181,
+      "correct": 155,
+      "accuracy": 0.856353591160221
+    },
+    {
+      "subject": "Materials",
+      "data_num": 458,
+      "correct": 225,
+      "accuracy": 0.4912663755458515
+    },
+    {
+      "subject": "Math",
+      "data_num": 505,
+      "correct": 342,
+      "accuracy": 0.6772277227722773
+    },
+    {
+      "subject": "Mechanical_Engineering",
+      "data_num": 429,
+      "correct": 210,
+      "accuracy": 0.48951048951048953
+    },
+    {
+      "subject": "Music",
+      "data_num": 334,
+      "correct": 97,
+      "accuracy": 0.2904191616766467
+    },
+    {
+      "subject": "Pharmacy",
+      "data_num": 430,
+      "correct": 316,
+      "accuracy": 0.7348837209302326
+    },
+    {
+      "subject": "Physics",
+      "data_num": 408,
+      "correct": 316,
+      "accuracy": 0.7745098039215687
+    },
+    {
+      "subject": "Psychology",
+      "data_num": 305,
+      "correct": 233,
+      "accuracy": 0.7639344262295082
+    },
+    {
+      "subject": "Public_Health",
+      "data_num": 509,
+      "correct": 359,
+      "accuracy": 0.7053045186640472
+    },
+    {
+      "subject": "Sociology",
+      "data_num": 252,
+      "correct": 167,
+      "accuracy": 0.6626984126984127
+    }
+  ]
+}

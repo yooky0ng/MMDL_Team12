@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""고정된 MMMU validation split에서 Qwen3-VL을 평가한다."""
+"""지정한 MMMU split에서 Qwen3-VL을 평가한다."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from datasets import load_dataset
+from datasets import Dataset, concatenate_datasets, load_dataset
 from qwen_vl_utils import process_vision_info
 from transformers import AutoProcessor
 from vllm import LLM, SamplingParams
@@ -27,6 +27,14 @@ from vllm import LLM, SamplingParams
 
 MODEL_REVISION = "ebb281ec70b05090aa6165b016eac8ec08e71b17"
 DATASET_REVISION = "98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68"
+PRO_REVISION = "0d7426df4ccb3d8704a992fe6850abee7c262127"
+PRO_CONFIGS = {
+    "standard-4": "standard (4 options)",
+    "standard": "standard (10 options)",
+    "vision": "vision",
+}
+PRO_SIZE = 1730
+SPLIT_SIZES = {"validation": 900, "test": 10500}
 SUBJECTS = [
     "Accounting", "Agriculture", "Architecture_and_Engineering", "Art",
     "Art_Theory", "Basic_Medical_Science", "Biology", "Chemistry",
@@ -52,6 +60,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--model-revision", default=MODEL_REVISION)
     parser.add_argument("--data-root", required=True)
     parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--split", choices=SPLIT_SIZES, default="validation")
+    parser.add_argument("--pro-setting", choices=PRO_CONFIGS, help="MMMU-Pro Test setting")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument(
         "--mc-per-subject",
@@ -74,7 +84,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--prompt-style",
         choices=["direct", "official"],
-        default="official",
+        default=None,
         help="Prompt used for the submitted baseline or Qwen's official MMMU template.",
     )
     parser.add_argument(
@@ -82,7 +92,14 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Re-parse saved responses in <output-dir>/predictions.jsonl without generation.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.pro_setting and args.split != "test":
+        parser.error("--pro-setting requires --split test")
+    if args.pro_setting == "vision" and args.prompt_style == "official":
+        parser.error("Use --prompt-style direct for MMMU-Pro Vision")
+    if args.prompt_style is None:
+        args.prompt_style = "direct" if args.pro_setting == "vision" else "official"
+    return args
 
 
 def replace_image_markers(text: str) -> str:
@@ -126,6 +143,30 @@ def build_prompt(
                     "max_pixels": MAX_PIXELS,
                 }
             )
+    content.append({"type": "text", "text": prompt})
+    return [{"role": "user", "content": content}], options
+
+
+def build_pro_prompt(
+    sample: dict[str, Any], setting: str
+) -> tuple[list[dict[str, Any]], list[str]]:
+    options = ast.literal_eval(sample["options"])
+    instruction = "Answer with the option letter from the given choices directly."
+    content = []
+    if setting == "vision":
+        images = [(None, sample["image"])]
+        prompt = instruction + " End your response with 'Answer: <letter>'."
+    else:
+        # A marker such as [Image 2] always refers to image_2, even in shuffled choices.
+        images = [(i, sample[f"image_{i}"]) for i in range(1, 8) if sample[f"image_{i}"] is not None]
+        choices = [f"{label}. {replace_image_markers(option)}"
+                   for label, option in zip(string.ascii_uppercase, options)]
+        prompt = "\n".join([replace_image_markers(sample["question"]), *choices, instruction])
+    for index, img in images:
+        if index is not None:
+            content.append({"type": "text", "text": f"[Image {index}]"})
+        content.append({"type": "image", "image": img.convert("RGB"),
+                        "min_pixels": MIN_PIXELS, "max_pixels": MAX_PIXELS})
     content.append({"type": "text", "text": prompt})
     return [{"role": "user", "content": content}], options
 
@@ -303,49 +344,67 @@ def load_samples(
     limit: int | None,
     sample_ids: list[str] | None,
     mc_per_subject: int | None,
-) -> list[dict[str, Any]]:
-    samples: list[dict[str, Any]] = []
-    requested_ids = set(sample_ids or [])
-    for subject in SUBJECTS:
-        dataset = load_dataset(
-            "MMMU/MMMU",
-            subject,
-            split="validation",
-            revision=DATASET_REVISION,
-            cache_dir=data_root,
-        )
-        if len(dataset) != 30:
-            raise RuntimeError(f"{subject}: expected 30 rows, got {len(dataset)}")
-        selected_mc = 0
-        for row in dataset:
-            if requested_ids and row["id"] not in requested_ids:
-                continue
-            if mc_per_subject is not None and row["question_type"] != "multiple-choice":
-                continue
-            item = dict(row)
-            item["subject"] = subject
-            samples.append(item)
-            if mc_per_subject is not None:
-                selected_mc += 1
-            if requested_ids and len(samples) == len(requested_ids):
-                return samples
-            if limit is not None and len(samples) >= limit:
-                return samples
-            if mc_per_subject is not None and selected_mc >= mc_per_subject:
-                break
-        if mc_per_subject is not None and selected_mc != mc_per_subject:
-            raise RuntimeError(
-                f"{subject}: expected {mc_per_subject} multiple-choice samples, "
-                f"got {selected_mc}"
+    split: str = "validation",
+    pro_setting: str | None = None,
+) -> Dataset:
+    if pro_setting:
+        if split != "test":
+            raise ValueError("MMMU-Pro only has a test split")
+        samples = load_dataset("MMMU/MMMU_Pro", PRO_CONFIGS[pro_setting], split=split,
+                               revision=PRO_REVISION, cache_dir=data_root)
+        samples = samples.add_column("question_type", ["multiple-choice"] * len(samples))
+        expected = PRO_SIZE
+    else:
+        parts = []
+        for subject in SUBJECTS:
+            dataset = load_dataset(
+                "MMMU/MMMU",
+                subject,
+                split=split,
+                revision=DATASET_REVISION,
+                cache_dir=data_root,
             )
-    if requested_ids:
-        found_ids = {sample["id"] for sample in samples}
-        missing = sorted(requested_ids - found_ids)
+            if not len(dataset) or (split == "validation" and len(dataset) != 30):
+                raise RuntimeError(f"{subject}: unexpected {split} size {len(dataset)}")
+            parts.append(dataset.add_column("subject", [subject] * len(dataset)))
+
+        # Arrow에서 ID와 정답만 먼저 읽고, 이미지는 생성할 배치에서만 디코딩한다.
+        samples = concatenate_datasets(parts)
+        expected = SPLIT_SIZES[split]
+    ids = list(samples["id"])
+    if len(ids) != expected or len(set(ids)) != len(ids):
+        raise RuntimeError(f"Expected {expected} unique {split} rows, got "
+                           f"{len(ids)} rows and {len(set(ids))} unique IDs")
+    for row in samples.select_columns(["id", "subject", "question_type", "options", "answer"]):
+        ident, gold = row["id"], row["answer"]
+        if row["subject"] not in SUBJECTS or (not pro_setting and not ident.startswith(f"{split}_{row['subject']}_")):
+            raise ValueError(f"Unexpected ID in {split}: {ident}")
+        if not gold or gold.strip() in {"", "?", "<hidden>"}:
+            raise ValueError(f"Missing answer for {ident}")
+        if row["question_type"] == "multiple-choice":
+            choices = string.ascii_uppercase[:len(ast.literal_eval(row["options"]))]
+            if len(gold) != 1 or gold not in choices:
+                raise ValueError(f"Invalid choice for {ident}: {gold}")
+
+    if sample_ids:
+        requested = set(sample_ids)
+        missing = requested.difference(ids)
         if missing:
-            raise RuntimeError(f"Requested sample IDs not found: {missing}")
-        return samples
-    if mc_per_subject is None and len(samples) != 900:
-        raise RuntimeError(f"Expected 900 rows, got {len(samples)}")
+            raise RuntimeError(f"Requested sample IDs not found: {sorted(missing)}")
+        return samples.select([i for i, ident in enumerate(ids) if ident in requested])
+    if limit is not None:
+        return samples.select(range(min(limit, len(samples))))
+    if mc_per_subject is not None:
+        selected = []
+        counts = defaultdict(int)
+        for i, row in enumerate(samples.select_columns(["subject", "question_type"])):
+            subject = row["subject"]
+            if row["question_type"] == "multiple-choice" and counts[subject] < mc_per_subject:
+                selected.append(i)
+                counts[subject] += 1
+        if any(counts[subject] != mc_per_subject for subject in SUBJECTS):
+            raise RuntimeError(f"Expected {mc_per_subject} multiple-choice samples per subject")
+        return samples.select(selected)
     return samples
 
 
@@ -418,6 +477,8 @@ def write_summary(
 
     completed_subject_scores = [row["accuracy"] for row in subject_scores if row["data_num"]]
     overall = float(np.mean(completed_subject_scores)) if completed_subject_scores else 0.0
+    correct_count = sum(bool(row["correct"]) for row in results)
+    micro_accuracy = correct_count / len(results) if results else 0.0
     parse_failures = sum(
         row["question_type"] == "multiple-choice" and row["parsed_prediction"] is None
         for row in results
@@ -427,6 +488,8 @@ def write_summary(
         "metadata": metadata,
         "completed": len(results),
         "expected": expected_count,
+        "correct": correct_count,
+        "overall_micro_accuracy": micro_accuracy,
         "overall_macro_accuracy": overall,
         "parse_failures": parse_failures,
         "truncated_responses": truncated_responses,
@@ -441,16 +504,21 @@ def write_summary(
             handle.write(
                 f"{row['subject']},{row['data_num']},{row['correct']},{row['accuracy']:.6f}\n"
             )
-        handle.write(f"Overall,{len(results)},{sum(r['correct'] for r in results)},{overall:.6f}\n")
+        handle.write(f"Overall,{len(results)},{correct_count},{micro_accuracy:.6f}\n")
 
 
 def rescore(args: argparse.Namespace, output_dir: Path, predictions_path: Path) -> None:
     results = read_completed(predictions_path)
     if not results:
         raise RuntimeError(f"No saved responses found in {predictions_path}")
-    samples = {
-        sample["id"]: sample for sample in load_samples(args.data_root, None, None, None)
-    }
+    dataset = load_samples(args.data_root, None, None, None, args.split, args.pro_setting)
+    rows = dataset.select_columns(["id", "question_type", "options", "answer"])
+    samples = {row["id"]: row for row in rows}
+
+    if any(row.get("pro_setting") != args.pro_setting for row in results.values()):
+        raise ValueError("Saved predictions belong to a different benchmark setting")
+    if not results.keys() <= samples.keys():
+        raise ValueError(f"Saved predictions do not match the selected {args.split} split")
 
     # 첫 재채점 전의 원본 채점 결과를 보존
     backup_path = output_dir / "predictions.before_rescore.jsonl"
@@ -473,6 +541,7 @@ def rescore(args: argparse.Namespace, output_dir: Path, predictions_path: Path) 
     summary_path = output_dir / "summary.json"
     previous = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.exists() else {}
     metadata = previous.get("metadata", {})
+    metadata.update(dataset_metadata(args))
     metadata["parser_version"] = PARSER_VERSION
     metadata["rescored_without_generation"] = True
     write_summary(
@@ -482,6 +551,14 @@ def rescore(args: argparse.Namespace, output_dir: Path, predictions_path: Path) 
     correct_count = sum(result["correct"] for result in results.values())
     print(f"Rescored {len(results)} saved responses: {correct_count} correct")
     print(f"Summary: {summary_path}")
+
+
+def dataset_metadata(args: argparse.Namespace) -> dict[str, Any]:
+    if args.pro_setting:
+        return {"dataset": "MMMU/MMMU_Pro", "dataset_revision": PRO_REVISION,
+                "pro_setting": args.pro_setting, "dataset_config": PRO_CONFIGS[args.pro_setting],
+                "split": args.split}
+    return {"dataset": "MMMU/MMMU", "dataset_revision": DATASET_REVISION, "split": args.split}
 
 
 def main() -> None:
@@ -500,20 +577,33 @@ def main() -> None:
 
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    summary_path = output_dir / "summary.json"
+    if summary_path.exists():
+        previous = json.loads(summary_path.read_text(encoding="utf-8")).get("metadata", {})
+        if previous.get("split", args.split) != args.split or previous.get("pro_setting") != args.pro_setting:
+            raise ValueError(f"{summary_path} belongs to a different split")
     predictions_path = output_dir / "predictions.jsonl"
     if args.rescore_only:
         rescore(args, output_dir, predictions_path)
         return
     completed = read_completed(predictions_path)
+    if any(row.get("pro_setting") != args.pro_setting for row in completed.values()):
+        raise ValueError("Output directory contains predictions for another benchmark setting")
+
+    if args.pro_setting and any(row.get("prompt_style", "direct") != args.prompt_style for row in completed.values()):
+        raise ValueError("Saved Pro predictions used a different prompt style")
 
     start_time = time.time()
     monitor = GpuMemoryMonitor(args.physical_gpu_index)
     monitor.start()
     try:
         samples = load_samples(
-            args.data_root, args.limit, args.sample_ids, args.mc_per_subject
+            args.data_root, args.limit, args.sample_ids, args.mc_per_subject, args.split, args.pro_setting
         )
-        pending = [sample for sample in samples if sample["id"] not in completed]
+        ids = list(samples["id"])
+        if not completed.keys() <= set(ids):
+            raise ValueError("Output directory contains predictions for a different split or selection")
+        pending = [i for i, ident in enumerate(ids) if ident not in completed]
         print(f"Loaded {len(samples)} samples; {len(completed)} already complete; {len(pending)} pending.")
 
         revision = None if Path(args.model_path).exists() else args.model_revision
@@ -541,18 +631,22 @@ def main() -> None:
         mode = "a" if predictions_path.exists() else "w"
         with predictions_path.open(mode, encoding="utf-8") as output_file:
             for chunk_start in range(0, len(pending), args.chunk_size):
-                chunk = pending[chunk_start : chunk_start + args.chunk_size]
+                chunk = samples.select(pending[chunk_start : chunk_start + args.chunk_size])
                 vllm_inputs = []
                 option_lists = []
                 prompts = []
                 for sample in chunk:
-                    messages, options = build_prompt(sample, args.prompt_style)
+                    if args.pro_setting and args.prompt_style == "direct":
+                        messages, options = build_pro_prompt(sample, args.pro_setting)
+                    else:
+                        messages, options = build_prompt(sample, args.prompt_style)
                     vllm_inputs.append(prepare_vllm_input(messages, processor))
                     option_lists.append(options)
                     prompts.append(messages[0]["content"][-1]["text"])
 
                 outputs = llm.generate(vllm_inputs, sampling_params=sampling_params)
-                for sample, options, prompt, generated in zip(chunk, option_lists, prompts, outputs):
+                records = chunk.select_columns(["id", "subject", "question_type", "answer"])
+                for sample, options, prompt, generated in zip(records, option_lists, prompts, outputs):
                     completion = generated.outputs[0]
                     response = completion.text.strip()
                     parsed, correct = score_response(
@@ -570,6 +664,9 @@ def main() -> None:
                         "finish_reason": completion.finish_reason,
                         "output_tokens": len(completion.token_ids),
                     }
+                    if args.pro_setting:
+                        result["pro_setting"] = args.pro_setting
+                        result["prompt_style"] = args.prompt_style
                     output_file.write(json.dumps(result, ensure_ascii=False) + "\n")
                     output_file.flush()
                     os.fsync(output_file.fileno())
@@ -587,9 +684,7 @@ def main() -> None:
     metadata = {
         "model_path": args.model_path,
         "model_revision": args.model_revision,
-        "dataset": "MMMU/MMMU",
-        "dataset_revision": DATASET_REVISION,
-        "split": "validation",
+        **dataset_metadata(args),
         "dtype": "bfloat16",
         "backend": "vLLM",
         "backend_version": importlib.metadata.version("vllm"),
