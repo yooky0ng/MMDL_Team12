@@ -1,7 +1,15 @@
 # MMDL Team 12 — Qwen3-VL MMMU 평가 재현
 
-MMMU validation 900문제에서 원본 Qwen3-VL-4B-Instruct는 **575/900 (63.89%)**,
-최종 RLVR 모델(어댑터 스케일 1.0)은 **567/900 (63.00%)**를 기록했습니다.
+## 최종 평가 결과
+
+원본 Qwen3-VL-4B-Instruct와 최종 M3CoT RLVR 모델(LoRA 병합 스케일 1.0)을 각 평가의 동일한 문항에서 비교했습니다. 정확도는 전체 정답 수를 전체 문항 수로 나눈 값입니다.
+
+| 평가 | 문항 수 | 원본 Qwen | 최종 RLVR | 원본 대비 |
+| --- | ---: | ---: | ---: | ---: |
+| MMMU Validation | 900 | 63.89% | 63.00% | −0.89%p |
+| MMMU Test | 10,500 | 61.94% | 61.19% | −0.75%p |
+| MMMU-Pro Standard 4지선다 | 1,730 | 61.50% | 61.73% | +0.23%p |
+| MMMU-Pro Standard 10지선다 | 1,730 | 52.60% | 52.37% | −0.23%p |
 
 - [최종 모델 재현](#최종-모델-재현) · 저장소에 포함된 LoRA 어댑터를 병합해 평가합니다.
 - [원본 Qwen 베이스라인 재평가](#원본-qwen-베이스라인-재평가) · 같은 MMMU 설정으로 원본 모델을 평가합니다.
@@ -20,8 +28,8 @@ MMMU validation 900문제에서 원본 Qwen3-VL-4B-Instruct는 **575/900 (63.89%
 
 - 모델: `Qwen/Qwen3-VL-4B-Instruct`
 - 모델 revision: `ebb281ec70b05090aa6165b016eac8ec08e71b17`
-- 데이터셋: `MMMU/MMMU` validation, 30개 과목, 총 900문제
-- 데이터셋 revision: `98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68`
+- MMMU Validation 및 Test: `MMMU/MMMU`, revision `98e6ac0cb9b7b2cd2c991b85a50762edc4aedc68`
+- MMMU-Pro Standard 4지선다 및 10지선다: `MMMU/MMMU_Pro`, revision `0d7426df4ccb3d8704a992fe6850abee7c262127`
 - dtype: bf16 (양자화 없음)
 - 추론 백엔드: vLLM 0.14.0
 - 생성 설정: `temperature=0.7`, `top_p=0.8`, `top_k=20`,
@@ -68,7 +76,7 @@ CUDA_VISIBLE_DEVICES="$GPU" bash scripts/run_mmmu_eval.sh \
 스크립트는 30개 과목 로드, 프롬프트 생성, vLLM 추론, 답안 파싱과 점수 집계를
 한 번에 수행합니다.
 
-## 결과
+## 원본 Qwen의 MMMU Validation 결과
 
 - 최종 정확도: **575/900 (63.89%)**
 - 공식 수치 67.4와의 차이: **-3.51%p**
@@ -78,7 +86,6 @@ CUDA_VISIBLE_DEVICES="$GPU" bash scripts/run_mmmu_eval.sh \
 
 세부 결과와 추가 실험은 [`results/README.md`](results/README.md), 이전 0.90 실행 분석은
 [`reports/mmmu_baseline.md`](reports/mmmu_baseline.md)에 기록합니다.
-GPU 자원 제약으로 0.50으로 바꿔 실험을 하게 된 만큼, 같은 조건에서 성능을 비교하기 위해 gpu_memory_utilization을 0.50으로 다시 실험해서 돌린 결과를 baseline에 기재하였습니다.
 
 ## 최종 모델 재현
 
