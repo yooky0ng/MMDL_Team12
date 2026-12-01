@@ -5,6 +5,8 @@ MMMU validation 900문제에서 원본 Qwen3-VL-4B-Instruct는 **575/900 (63.89%
 
 - [최종 모델 재현](#최종-모델-재현) · 저장소에 포함된 LoRA 어댑터를 병합해 평가합니다.
 - [원본 Qwen 베이스라인 재평가](#원본-qwen-베이스라인-재평가) · 같은 MMMU 설정으로 원본 모델을 평가합니다.
+- [MMMU Test 평가](#mmmu-test-평가) · 원본 Qwen과 최종 모델을 같은 10,500문항으로 평가합니다.
+- [두 벤치마크의 최종 평가](#두-벤치마크의-최종-평가) · MMMU Test와 MMMU-Pro Standard의 두 설정에서 원본과 최종 모델을 비교합니다.
 - [실험별 점수와 평가 조건](results/README.md) · 전체 점수와 과목별 점수를 확인할 수 있습니다.
 
 ## 제공 범위
@@ -115,6 +117,34 @@ CUDA_VISIBLE_DEVICES="$GPU" bash scripts/run_mmmu_eval.sh \
 병합에는 [merge_lora_simple.py](scripts/merge_lora_simple.py)를 사용합니다.
 [run_mmmu_eval.sh](scripts/run_mmmu_eval.sh)는
 [eval_mmmu.py](scripts/eval_mmmu.py)를 실행해 MMMU 900문제를 평가합니다.
+
+## MMMU Test 평가
+
+위의 **최종 모델 재현** 절에서 어댑터를 스케일 1.0으로 병합한 뒤, 저장소 루트에서 아래 Bash 명령을 실행합니다. 두 모델은 동일한 프롬프트, 생성 설정, 파서 버전 2와 GPU 메모리 설정 0.50을 사용합니다. 재평가 결과는 `results/reproduced/test/` 아래 모델별 폴더에 저장합니다.
+
+```bash
+GPU=0 FINAL_MODEL=outputs/final_rlvr_scale1.0 bash scripts/run_mmmu_test_pair.sh
+```
+
+고정된 Hugging Face 버전의 Test 정답은 [MMMU 공식 정답표](https://github.com/MMMU-Benchmark/MMMU/blob/b26bdefc7e5e007962fde8f93b2bb53c99c8d13d/mmmu/answer_dict_test.json)와 10,500문항 모두 일치합니다. 두 실행의 `summary.json`에서 `completed`가 각각 10,500인지 확인하고, `correct`와 `overall_micro_accuracy`(전체 정답 수 ÷ 10,500)를 비교합니다. `overall_macro_accuracy`는 과목별 정답률의 단순 평균입니다.
+
+## 두 벤치마크의 최종 평가
+
+MMMU Test 평가를 마친 뒤 아래 명령으로 MMMU-Pro Standard를 평가합니다. 4-options에서 원본 Qwen과 최종 RLVR 모델(배율 1.0)을 순서대로 실행한 뒤, 10-options에서 같은 순서로 실행합니다. 마지막에 설정별 정확도와 원본 대비 차이(%p)를 출력합니다. 한 설정만 실행할 때는 `--pro-4-only` 또는 `--pro-10-only`를 사용합니다. 두 벤치마크를 처음부터 평가할 때는 `--pro-only`를 생략합니다.
+
+```bash
+GPU=0 FINAL_MODEL=outputs/final_rlvr_scale1.0 bash scripts/run_final_tests.sh --pro-only
+```
+
+| 평가 | 모델당 문항 수 | 입력 | 발표 결과 | 재평가 결과 |
+| --- | ---: | --- | --- | --- |
+| MMMU Test | 10,500 | 문제·선택지와 원본 이미지 | `results/test/` | `results/reproduced/test/` |
+| MMMU-Pro Standard (4 options) | 1,730 | 문제·기존 선택지와 원본 이미지 | `results/mmmu_pro/standard-4/` | `results/reproduced/mmmu_pro/standard-4/` |
+| MMMU-Pro Standard (10 options) | 1,730 | 문제·확장된 선택지와 원본 이미지 | `results/mmmu_pro/standard/` | `results/reproduced/mmmu_pro/standard/` |
+
+MMMU-Pro 두 설정은 문항 ID가 같고, 선택지 구성과 정답 기호는 각 설정의 데이터를 따릅니다. 두 모델 모두 MMMU Test와 같은 `official` 프롬프트, 규칙 기반 파서 v2, GPU 메모리 설정 0.50을 사용합니다. 각 설정의 전체 정답률을 별도로 보고합니다. 공식 Pro Full 점수 산출에는 Standard (10 options)와 Vision이 필요합니다. [MMMU-Pro 평가 방식](https://arxiv.org/html/2409.02813v1#S3.SS1) · [고정한 데이터셋 버전](https://huggingface.co/datasets/MMMU/MMMU_Pro/tree/0d7426df4ccb3d8704a992fe6850abee7c262127)
+
+Qwen이 발표한 67.4는 MMMU **Validation**, 53.2는 MMMU-Pro **Full**의 참고 수치입니다. 최종 모델의 성능 변화는 같은 Test 문항과 팀 평가 코드로 측정한 원본 Qwen 점수를 기준으로 계산합니다. [Qwen 공식 성능표](https://qianwen-res.oss-accelerate.aliyuncs.com/Qwen3-VL/qwen3vl_4b_8b_vl_instruct.jpg)
 
 ## 재학습 데이터
 
